@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WDW crowd predictor</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#1d1433"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WDW Planner">
+<meta name="claude:search" content="A Walt Disney World crowd predictor with live ride wait times that blends its own seasonal model with free published crowd forecasts and rates every day of a year from 1 to 10 for each of the four theme parks. Pick a park and a year to see a color-coded calendar, click a day to see what drives its score, and plan a trip with a suggested park for each day. Like a crowd calendar or theme park crowd forecast, built on an open seasonal model you can tune.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Mulish:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#160f26;--ink:#f5efe6;--sub:#bcb0cf;--sky:#2a1f45;--sun:#ffa6bd;--glow:#86e6dc;--card:#211836;--line:#3b2e5a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg) radial-gradient(1px 1px at 12% 18%,#fff8 50%,#0000) 0 0/220px 180px,var(--bg) radial-gradient(1px 1px at 70% 60%,#fff6 50%,#0000) 0 0/300px 260px;background-color:var(--bg);color:var(--ink);font:16px/1.55 Mulish,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5.4vw,54px);font-weight:400;max-width:12em}
+h2{font-size:clamp(24px,3vw,32px);font-weight:400;margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{position:relative;overflow:hidden;background:#1d1433;color:#fff;padding:36px 0 26px;min-height:clamp(300px,42vh,420px)}header .wrap{position:relative;z-index:1}header svg.scene{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+header p{margin:10px 0 0;max-width:40ch;color:#e6dcf2;font-size:17px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+.tabs button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #ffffff55;background:#160f2699;backdrop-filter:blur(2px);color:#fff;cursor:pointer;font-weight:700}
+.tabs button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#1d1433}
+select,input[type=date],input[type=number]{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+header select{border-color:#ffffff55;background:#160f26b3;color:#fff}header select option{color:#1d1433;background:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible,.day:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+.legend{display:flex;gap:3px;align-items:center;font-size:13px;margin-top:14px;color:#e6dcf2;flex-wrap:wrap}
+.legend span{width:28px;height:22px;border-radius:5px;display:grid;place-items:center;font-weight:800;color:#1d1433}
+main{padding:24px 0 40px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.month h3{font-size:20px;margin-bottom:6px;color:var(--sun)}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.dow{font-size:13px;color:var(--sub);text-align:center}
+.day{aspect-ratio:1;border:0;border-radius:6px;cursor:pointer;display:grid;place-items:center;font-weight:800;font-size:13px;color:#1d1433;padding:0;position:relative}
+.day small{position:absolute;top:2px;left:4px;font-size:9px;font-weight:600;opacity:.7}
+.day.sel{outline:3px solid var(--ink);outline-offset:1px}
+.side{position:sticky;top:12px;display:grid;gap:16px}
+@media(max-width:900px){.side{position:static}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.big{font-family:Marcellus,Georgia,serif;font-size:52px;line-height:1;font-weight:700}
+.rows{display:grid;gap:6px;margin-top:10px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
+.track{height:10px;background:var(--line);border-radius:5px;position:relative;overflow:hidden}
+.track i{position:absolute;top:0;bottom:0;border-radius:5px}
+.parks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center;font-size:13px}
+.parks b{display:block;border-radius:8px;padding:6px 0;font-size:20px;color:#1d1433}
+label{display:block;font-size:14px;font-weight:700;margin:10px 0 2px}
+input[type=range]{width:100%;accent-color:var(--glow);height:30px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--sun);color:#1d1433;font-weight:800;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+section.band{padding:32px 0;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+td .pill{display:inline-block;min-width:30px;text-align:center;border-radius:6px;font-weight:800;color:#1d1433}
+td.best .pill{outline:2px solid var(--ink)}
+.weeks{display:grid;gap:8px}
+.wk{display:grid;grid-template-columns:9em minmax(0,1fr) 2.5em;gap:10px;align-items:center}
+.wk .track{height:16px}
+.ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.evform{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end}
+.evform input[type=text]{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);width:100%}
+.note{font-size:13px;color:var(--sub)}
+.ltabs{display:flex;flex-wrap:wrap;gap:8px}.ltabs button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);font-weight:800;cursor:pointer}.ltabs button[aria-pressed=true]{background:var(--sun);color:#1d1433;border-color:var(--sun)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:16px 0}.stats div{background:var(--card);border-radius:12px;padding:12px}.stats b{display:block;font-family:Marcellus,Georgia,serif;font-size:30px;line-height:1.1}
+.ride td select{min-height:44px;padding:0 8px}.wbar{display:grid;grid-template-columns:minmax(0,1fr) 3.5em;gap:8px;align-items:center}
+.parks button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+
+.wxsoon{border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px;background:var(--card);border:1px solid var(--line)}
+.wxsoon.wet{border-color:var(--sun);background:#3a1f3d}.wxsoon b{font-family:Marcellus,Georgia,serif;font-size:17px}
+.wxt{font-size:14px;margin-top:8px}.wxt th,.wxt td{padding:5px 4px}.wxt td:nth-child(2),.wxt td:nth-child(3),.wxt th:nth-child(2),.wxt th:nth-child(3){text-align:right;white-space:nowrap}
+.wxt .pbar{display:inline-block;height:8px;border-radius:4px;background:var(--glow);vertical-align:middle;margin-right:4px}
+.wxalert{font-size:14px;margin:8px 0;padding:8px 10px;border-radius:10px;background:#4a1f35;border:1px solid #ff8fae66}
+
+dialog#dlg{overflow:auto;width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:16px;background:var(--bg);color:var(--ink);overscroll-behavior:contain}
+dialog#dlg::backdrop{background:#0d0818cc}
+@media(max-width:600px){dialog#dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}}
+.dlgbar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:var(--sky);color:#fff}
+.dlgbar .note{color:#e6dcf2}.dlgbar h2{margin:0;font-size:24px}.dlgbar .btn.ghost{color:#fff;border-color:#ffffff66;min-width:44px}
+#dlg-body{padding:16px}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.pick button{min-height:96px;border-radius:14px;border:2px solid var(--line);background:var(--card);cursor:pointer;display:grid;gap:4px;place-items:center;padding:10px;font-weight:800}
+.pick button.mine{border-color:var(--ink)}.pick b{display:inline-block;min-width:44px;border-radius:8px;padding:4px 8px;color:#1d1433;font-family:Marcellus,Georgia,serif;font-size:22px}
+.parkhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+.parkhead b{display:inline-block;border-radius:8px;padding:4px 10px;color:#1d1433;font-family:Marcellus,Georgia,serif;font-size:20px}
+.nowwx{padding:22px 0 8px;border-bottom:1px solid var(--line)}.nowwx h2{margin:0 0 8px;font-size:20px}.ngrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:600px){.ngrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ncard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;font-size:14px}.ncard .nt{font-weight:800}.ncard .nb{display:flex;align-items:center;gap:8px;margin:4px 0}.ncard .nb span{color:var(--sun)}.ncard .nb b{font-family:Marcellus,Georgia,serif;font-weight:400;font-size:30px}.ncard .np{color:var(--glow);font-weight:800}.ncard ul{margin:6px 0 0;padding:0;list-style:none;font-size:12px;color:var(--muted,#666)}
+.hstrip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x proximity}
+.hcard{flex:0 0 68px;scroll-snap-align:start;display:grid;justify-items:center;gap:2px;background:var(--card);border-radius:12px;padding:8px 4px;font-size:14px}
+.hcard{border:1px solid var(--line)}.hcard .hico{color:var(--sun);line-height:0}.hcard b{font-size:16px}.hcard .hp{color:var(--glow);font-weight:800}
+.wi{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.hcard .wi{width:26px;height:26px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#dlg h3.sec{font-size:19px;margin:18px 0 6px}
+footer{background:#110b1e;border-top:1px solid var(--line);color:#bcb0cf;padding:24px 0;font-size:14px}
+footer a{color:var(--sun)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header><svg class="scene" viewBox="0 0 1200 420" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1433"/><stop offset="1" stop-color="#5a3566"/></linearGradient>
+<linearGradient id="hz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d4a78"/><stop offset="1" stop-color="#3a2650"/></linearGradient>
+<linearGradient id="tw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b1d43"/><stop offset="1" stop-color="#1a1129"/></linearGradient></defs>
+<rect width="1200" height="420" fill="url(#sk)"/>
+<g fill="#fff"><circle cx="640" cy="40" r="1.4" opacity="0.8"/><circle cx="700" cy="90" r="1" opacity="0.6"/><circle cx="760" cy="30" r="1.2" opacity="0.7"/><circle cx="820" cy="120" r="1" opacity="0.5"/><circle cx="880" cy="60" r="1.6" opacity="0.9"/><circle cx="950" cy="100" r="1" opacity="0.6"/><circle cx="1010" cy="40" r="1.2" opacity="0.8"/><circle cx="1080" cy="85" r="1" opacity="0.5"/><circle cx="1140" cy="30" r="1.4" opacity="0.7"/><circle cx="590" cy="120" r="1" opacity="0.5"/><circle cx="1170" cy="140" r="1" opacity="0.5"/><circle cx="730" cy="160" r="0.9" opacity="0.4"/><circle cx="990" cy="170" r="0.9" opacity="0.4"/></g>
+<g stroke="#86e6dc" stroke-width="1" opacity=".55" fill="none"><path d="M700 90 L760 30 L880 60 L950 100 L1010 40"/></g>
+<g fill="#86e6dc"><circle cx="700" cy="90" r="2.6"/><circle cx="760" cy="30" r="2.6"/><circle cx="880" cy="60" r="2.6"/><circle cx="950" cy="100" r="2.6"/><circle cx="1010" cy="40" r="2.6"/></g>
+<path d="M1085 58a34 34 0 1 0 30 50a28 28 0 1 1 -30 -50z" fill="#f7e9d4"/>
+<path d="M0 330 C180 280 330 300 470 320 S760 270 900 290 S1100 300 1200 280 V420 H0Z" fill="url(#hz)" opacity=".75"/>
+<g transform="translate(905 150)">
+<path d="M0 80 L50 0 L100 80Z" fill="#3a2752"/><path d="M50 0 L100 80 H50Z" fill="#2a1c3f"/>
+<rect x="12" y="80" width="76" height="160" fill="url(#tw)"/><rect x="12" y="80" width="4" height="160" fill="#4a3566"/>
+<path d="M-40 150 L-15 100 L10 150Z" fill="#3a2752"/><rect x="-36" y="150" width="46" height="90" fill="#22173a"/>
+<path d="M90 140 L118 86 L146 140Z" fill="#3a2752"/><rect x="94" y="140" width="48" height="100" fill="#1f1535"/>
+<line x1="50" y1="0" x2="50" y2="-30" stroke="#f7e9d4" stroke-width="2"/><path d="M50 -30 L74 -22 L50 -14Z" fill="#ffa6bd"/>
+<g fill="#ffd9a8"><rect x="42" y="112" width="16" height="24" rx="8"/><rect x="42" y="170" width="16" height="22" rx="8"/><rect x="-20" y="178" width="12" height="18" rx="6"/><rect x="112" y="168" width="12" height="18" rx="6"/></g>
+</g>
+<path d="M0 380 C200 340 380 350 560 372 S900 330 1200 352 V420 H0Z" fill="#160f26"/>
+</svg><div class="wrap">
+<h1>Walt Disney World crowd predictor</h1>
+<p>Every day scored from 1, quiet, to 10, packed, for each park. Tap a day to plan it: pick a park, check the sky, see the lines.</p>
+<div class="bar">
+<div class="tabs" id="tabs" role="group" aria-label="Park"></div>
+<select id="year" aria-label="Year"></select>
+<select id="mode" aria-label="Forecast source"><option value="blend">Blend: my model + published forecasts</option><option value="model">My model only</option></select>
+</div>
+<div class="legend" id="legend"></div>
+</div></header>
+<section class="nowwx"><div class="wrap" id="nowwx"></div></section>
+
+<main><div class="wrap layout">
+<div class="months" id="months"></div>
+<aside class="side">
+<div class="panel" id="detail"></div>
+<div class="panel">
+<h3>Tune the model</h3>
+<p class="note">Turn a factor up if you think it matters more. Scores re-rank instantly.</p>
+<label for="wSeason">Season strength</label><input type="range" id="wSeason" min="0" max="2" step="0.1">
+<label for="wHol">Holiday strength</label><input type="range" id="wHol" min="0" max="2" step="0.1">
+<label for="wDow">Day-of-week strength</label><input type="range" id="wDow" min="0" max="2" step="0.1">
+<label for="wEv">Event strength</label><input type="range" id="wEv" min="0" max="2" step="0.1">
+<h3 style="margin-top:16px">Blend weights</h3>
+<label for="sM">My model</label><input type="range" id="sM" min="0" max="2" step="0.1">
+<label for="sE">Endless Travel Plans</label><input type="range" id="sE" min="0" max="2" step="0.1">
+<label for="sD">Disney Tourist Blog</label><input type="range" id="sD" min="0" max="2" step="0.1">
+<p><button class="btn ghost" id="reset">Reset to defaults</button></p>
+</div>
+</aside>
+</div>
+
+<section class="band" id="live-band"><div class="wrap">
+<h2>Live in the parks</h2>
+<p class="note" style="margin-top:-6px">Posted wait times for every ride, weighted by how much you care about each one. Refreshes every 5 minutes while live updates are on and this window is open.</p>
+<div id="live"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>Plan a trip</h2>
+<div class="bar" style="margin-top:0">
+<div><label for="tStart">First park day</label><input type="date" id="tStart"></div>
+<div><label for="tDays">Park days</label><input type="number" id="tDays" min="1" max="14" value="4"></div>
+</div>
+<p class="note">Suggested park is the quietest one you haven't visited yet that trip; after all four, repeats are allowed.</p>
+<table class="stack" id="trip"></table>
+</div>
+<div>
+<h2>Quietest weeks in this calendar</h2>
+<p class="note">Average resort-wide level, Monday to Sunday weeks.</p>
+<div class="weeks" id="weeks"></div>
+<h2 style="margin-top:24px">Busiest weeks</h2>
+<div class="weeks" id="busy"></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>Published forecasts used</h2>
+<p>Blend mode averages my model with free published 2027 forecasts wherever they have an opinion on a date. Each source is converted to the 1 to 10 scale. Park levels shift by the same amount as the resort level, since both sources rate the resort as a whole.</p>
+<div id="srcs"></div>
+<p class="note">Also checked but not usable: Undercover Tourist and Thrill-Data block automated reading, and Magic Guides shows its calendar in an embedded tool. TouringPlans needs a subscription for the full calendar. Only 2027 has published data loaded.</p>
+</div>
+<div id="agree"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>Events and adjustments</h2>
+<p class="note">Add anything the model can't know: ticketed party nights (these usually lower Magic Kingdom daytime crowds), runDisney weekends, park closures, new ride openings. Effect is in points on a 100-point demand scale; try +5 to +15 or -5 to -10.</p>
+<div id="events"></div>
+<form class="evform" id="evform">
+<div><label for="eName">Name</label><input type="text" id="eName" required></div>
+<div><label for="eFrom">From</label><input type="date" id="eFrom" required></div>
+<div><label for="eTo">To</label><input type="date" id="eTo" required></div>
+<div><label for="ePark">Park</label><select id="ePark"></select></div>
+<div><label for="eFx">Effect</label><input type="number" id="eFx" value="5" min="-30" max="30" required></div>
+<div><button class="btn" type="submit">Add</button></div>
+</form>
+</div>
+<div>
+<h2>How it works</h2>
+<p>For each park and date, the model adds up a demand score from four parts: the time of year, holidays and school breaks, the day of the week, and any events you add. It then ranks all the days of the year for that park. The quietest 5% become 1s, the busiest 5% become 10s, and the rest split evenly into levels 2 through 9.</p>
+<p>That ranking step follows the method TouringPlans describes in public for its crowd calendar. Their wait-time data and formulas are private, so the weights here are my own estimates, tuned on December 13, 2026 to line up better with the two published 2027 forecasts below. They are not TouringPlans' numbers. Holiday dates (Easter, Thanksgiving, MLK, Presidents' Day and others) are worked out for any year.</p>
+<p class="note">Estimates only. It doesn't know park hours, weather, ride closures or real wait times. Check Disney's official calendar for hours and event dates before you book.</p>
+</div>
+</div></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-title"><div class="dlgbar"><div><div class="note" id="dlg-date"></div><h2 id="dlg-title">Which park?</h2></div><button class="btn ghost" id="dlg-x" aria-label="Close">✕</button></div><div id="dlg-body"></div></dialog>
+<footer><div class="wrap">Live wait times <a href="https://queue-times.com/">Powered by Queue-Times.com</a>. Weather from <a href="https://www.wunderground.com/">Weather Underground</a> and <a href="https://www.weatherbug.com/">WeatherBug</a>; alerts from the <a href="https://www.weather.gov/">National Weather Service</a>; backup 15-minute rain check from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Independent planning tool, not affiliated with Disney or TouringPlans. Method background: <a href="https://touringplans.com/blog/announcing-disney-world-crowd-calendar-4/">TouringPlans on Crowd Calendar 4</a> and <a href="https://touringplans.com/blog/crowd-levels-disney-wait-times/">how crowd levels relate to wait times</a>.</div></footer>
+
+<script>
+window.claude={use:async n=>n!=='db'?null:{doc:p=>({onSnapshot(cb){const f=p==='live/latest'?'snapshot':'weather';
+ const go=()=>fetch('data/'+f+'.json?t='+Date.now()).then(r=>r.ok?r.json():null).then(d=>{if(d)cb({exists:true,data:()=>d})}).catch(()=>{});
+ go();setInterval(()=>{if(document.visibilityState==='visible')go()},5*60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')go()})}})}};
+</script>
+<script>
+{
+const PARKS=[{id:'mk',name:'Magic Kingdom',short:'MK'},{id:'ep',name:'EPCOT',short:'EP'},{id:'hs',name:'Hollywood Studios',short:'HS'},{id:'ak',name:'Animal Kingdom',short:'AK'}];
+const VIEWS=[{id:'all',name:'Resort'},...PARKS.map(p=>({id:p.id,name:p.short}))];
+const COLORS=['#a6e8df','#bfe6c6','#dde8ac','#f2dd9b','#f6c793','#f6ad91','#f29496','#e97b9f','#d966a8','#bd55b0'];
+const DEF={wSeason:1,wHol:1,wDow:1,wEv:1,sM:1,sE:1,sD:1};
+// Month demand baselines (my estimates, 0-100), placed mid-month and interpolated
+const MONTH=[42,55,58,58,48,58,58,44,30,50,50,52];
+// Day-of-week effects, Sun..Sat: resort-wide then per park (my estimates)
+const DOW={all:[0,3,1,-2,-3,-1,4],mk:[-1,4,1,-1,-2,0,3],ep:[1,0,-1,-2,-1,4,6],hs:[0,1,2,0,-2,-1,3],ak:[1,2,1,-1,-2,-2,2]};
+const DAYMS=864e5;
+const store={get(k,d){try{const v=localStorage.getItem('wdwcp-'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('wdwcp-'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const d0=(y,m,d)=>new Date(y,m,d);
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const nth=(y,m,dow,n)=>{const f=d0(y,m,1);return d0(y,m,1+((dow-f.getDay()+7)%7)+7*(n-1))};
+const last=(y,m,dow)=>{const l=d0(y,m+1,0);return d0(y,m,l.getDate()-((l.getDay()-dow+7)%7))};
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return d0(y,mo-1,da)}
+function holidays(y){
+ const H=[];const w=(name,from,to,pts)=>H.push({name,from,to,pts});
+ w('Christmas to New Year',d0(y,11,26),d0(y,11,31),48);
+ w('Christmas week',d0(y,11,17),d0(y,11,25),24);
+ w('Mid-December rise',d0(y,11,13),d0(y,11,16),10);
+ w("New Year's Day",d0(y,0,1),d0(y,0,1),35);
+ w('New Year tail',d0(y,0,2),d0(y,0,4),14);
+ const mlk=nth(y,0,1,3);w('MLK weekend',add(mlk,-2),mlk,15);
+ const pres=nth(y,1,1,3);w("Presidents' Day week",add(pres,-2),add(pres,6),18);
+ const ea=easter(y);w('Easter week',add(ea,-7),add(ea,0),25);w('Week after Easter',add(ea,1),add(ea,7),10);
+ w('Spring break season',d0(y,2,10),d0(y,3,20),12);
+ const mem=last(y,4,1);w('Memorial Day weekend',add(mem,-2),mem,12);
+ w('Fourth of July',d0(y,6,3),d0(y,6,4),5);
+ w('Late June summer peak',d0(y,5,21),d0(y,5,28),8);
+ w('Late July summer peak',d0(y,6,19),d0(y,7,7),6);
+ const lab=nth(y,8,1,1);w('Labor Day weekend',add(lab,-2),lab,8);
+ const col=nth(y,9,1,2);w('Columbus Day / fall break',add(col,-3),add(col,5),18);
+ const th=nth(y,10,4,1);w('Jersey Week / Veterans Day',add(th,-4),add(th,5),14);
+ w('Veterans Day',d0(y,10,11),d0(y,10,11),6);
+ const tg=nth(y,10,4,4);w('Thanksgiving week',add(tg,-5),add(tg,3),22);w('Thanksgiving peak',add(tg,-1),add(tg,2),8);
+ return H.map(h=>({...h,a:+h.from,b:+h.to}));
+}
+function season(d){
+ const y=d.getFullYear();const mids=[];
+ for(let m=-1;m<=12;m++){const mm=(m+12)%12;mids.push({t:+d0(y,m,15),v:MONTH[mm]})}
+ const t=+d;for(let i=0;i<mids.length-1;i++){if(t>=mids[i].t&&t<=mids[i+1].t){const f=(t-mids[i].t)/(mids[i+1].t-mids[i].t);return mids[i].v+(mids[i+1].v-mids[i].v)*f}}
+ return MONTH[d.getMonth()];
+}
+let W={...DEF,...store.get('w',{})},EVENTS=store.get('events',null),view=store.get('view','all'),year=store.get('year2',0),selected=null;
+if(!EVENTS)EVENTS=[{name:'EPCOT Festival of the Arts (dates per a 2027 events listing; confirm with Disney)',from:'2027-01-15',to:'2027-03-01',park:'ep',fx:3}];
+function raw(d,park,H){
+ const parts=[];const t=+d;
+ parts.push({k:'Season',v:season(d)*W.wSeason});
+ let hol=0,names=[];for(const h of H)if(t>=h.a&&t<=h.b){hol+=h.pts;names.push(h.name)}
+ parts.push({k:names.length?names.join(', '):'No holiday',v:hol*W.wHol,hol:true});
+ const dw=d.getDay();parts.push({k:'Day of week',v:(DOW.all[dw]+DOW[park][dw])*W.wDow});
+ let ev=0,en=[];for(const e of EVENTS){if((e.park==='all'||e.park===park)&&t>=+parse(e.from)&&t<=+parse(e.to)){ev+=+e.fx;en.push(e.name)}}
+ parts.push({k:en.length?en.join(', '):'No events',v:ev*W.wEv,ev:true});
+ return{score:parts.reduce((s,p)=>s+p.v,0),parts};
+}
+
+// Published 2027 forecasts (read December 13, 2026)
+const ETP={year:2027,start:[2027,0,4],weeks:[3,2,3,2,3,3,5,3,2,4,5,5,5,3,3,3,3,2,2,2,2,3,2,3,3,2,3,2,2,2,1,1,1,1,1,2,1,1,1,3,4,3,3,4,3,3,5,3,2,4,5,5],url:'https://www.endlesstravelplans.com/destinations/disney-world/disney-world-crowd-calendar-2027'};
+const DTB={url:'https://www.disneytouristblog.com/best-worst-weeks-disney-world-crowd-calendar/',busy:[['Winter break','2027-01-01','2027-01-05'],["Presidents' Day",'2027-02-12','2027-02-21'],['Spring break','2027-03-12','2027-03-27'],['Week after Easter','2027-03-28','2027-04-05'],['Late June summer peak','2027-06-21','2027-06-28'],['Late July summer peak','2027-07-19','2027-08-07'],['Columbus Day','2027-10-08','2027-10-16'],['Veterans Day / Jersey Week','2027-11-01','2027-11-09'],['Thanksgiving','2027-11-20','2027-11-26'],['Christmas','2027-12-17','2027-12-25'],["New Year's Eve",'2027-12-26','2027-12-31']],
+ quiet:[['Mid-January','2027-01-09','2027-01-14'],['Before mid-winter break','2027-01-31','2027-02-05'],['Early spring','2027-02-27','2027-03-07'],['Post-Easter','2027-04-11','2027-04-25'],['Shoulder season','2027-05-23','2027-05-29'],['Independence Day week','2027-07-01','2027-07-08'],['Post-summer','2027-08-24','2027-09-02'],['Early September','2027-09-06','2027-09-10'],['Before fall break','2027-09-26','2027-10-03'],['Post-Columbus Day','2027-10-19','2027-10-31'],['Pre-Thanksgiving','2027-11-15','2027-11-20'],['Post-Thanksgiving','2027-11-28','2027-12-05'],['Pre-Christmas','2027-12-06','2027-12-12']]};
+function etpFor(d){const s=new Date(...ETP.start);const i=Math.floor((+d-+s)/DAYMS/7);if(d.getFullYear()!==ETP.year||+d<+s||i>=ETP.weeks.length)return null;return{r:ETP.weeks[i],v:ETP.weeks[i]*2-0.5}}
+function dtbFor(d){const t=+d;for(const[n,a,b]of DTB.busy)if(t>=+parse(a)&&t<=+parse(b))return{n,v:9,kind:'worst'};for(const[n,a,b]of DTB.quiet)if(t>=+parse(a)&&t<=+parse(b))return{n,v:2,kind:'best'};return null}
+function blendFor(d,modelAvg){const e=etpFor(d),b=dtbFor(d);let s=modelAvg*W.sM,w=W.sM;if(e){s+=e.v*W.sE;w+=W.sE}if(b){s+=b.v*W.sD;w+=W.sD}return{v:w?s/w:modelAvg,e,b}}
+let mode=store.get('mode','blend');
+let CACHE={};
+function spanStart(){const t=new Date();return year?d0(year,0,1):d0(t.getFullYear(),t.getMonth(),1)}
+function spanEnd(){const s=spanStart();return add(d0(s.getFullYear(),s.getMonth()+12,1),-1)}
+const inSpan=d=>+d>=+spanStart()&&+d<=+spanEnd();
+function compute(){
+ CACHE={};const ys=[...new Set([spanStart().getFullYear(),spanEnd().getFullYear()])];
+ for(const yr of ys){const H=holidays(yr);const days=[];for(let d=d0(yr,0,1);d.getFullYear()===yr;d=add(d,1))days.push(d);
+ for(const p of PARKS){
+  const rows=days.map(d=>({d,...raw(d,p.id,H)}));
+  const sorted=rows.map(r=>r.score).sort((a,b)=>a-b);const n=sorted.length;
+  const q=f=>sorted[Math.min(n-1,Math.floor(f*n))];
+  const cuts=[q(.05)];for(let i=1;i<=8;i++)cuts.push(q(.05+i*.1125));
+  for(const r of rows){let lv=1;for(const c of cuts)if(r.score>=c)lv++;r.level=Math.min(10,lv);CACHE[p.id+key(r.d)]=r}
+ }}
+}
+function mget(d,park){
+ if(!CACHE['mk'+key(d)])return null;
+ if(park==='all'){const ls=PARKS.map(p=>CACHE[p.id+key(d)].level);const a=ls.reduce((x,y)=>x+y,0)/4;return{level:Math.round(a),avg:a}}
+ return CACHE[park+key(d)];
+}
+function get(d,park){
+ const m=mget(d,park);if(!m||mode==='model')return m;
+ const base=mget(d,'all');const bl=blendFor(d,base.avg);const delta=bl.v-base.avg;
+ if(park==='all')return{level:Math.max(1,Math.min(10,Math.round(bl.v))),avg:bl.v,bl};
+ return{...m,level:Math.max(1,Math.min(10,Math.round(m.level+delta))),bl};
+}
+const col=l=>COLORS[l-1];
+function renderTabs(){
+ document.getElementById('tabs').innerHTML=VIEWS.map(v=>`<button data-v="${v.id}" aria-pressed="${v.id===view}">${v.name}</button>`).join('');
+ const ys=[];const now=new Date().getFullYear();for(let y=now-1;y<=now+3;y++)ys.push(y);
+ document.getElementById('year').innerHTML=`<option value="0"${year?'':' selected'}>Next 12 months</option>`+ys.map(y=>`<option value="${y}"${y===year?' selected':''}>${y}</option>`).join('');
+ document.getElementById('legend').innerHTML='Quiet '+COLORS.map((c,i)=>`<span style="background:${c}">${i+1}</span>`).join('')+' Busy';
+}
+const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function renderMonths(){
+ let h='';const s0=spanStart();for(let i=0;i<12;i++){
+  const f=d0(s0.getFullYear(),s0.getMonth()+i,1),m=f.getMonth();let cells='SMTWTFS'.split('').map(x=>`<div class="dow">${x}</div>`).join('');
+  for(let i=0;i<f.getDay();i++)cells+='<div></div>';
+  for(let d=f;d.getMonth()===m;d=add(d,1)){const r=get(d,view);const k=key(d);
+   cells+=`<button class="day${selected===k?' sel':''}" data-k="${k}" style="background:${col(r.level)}" aria-label="${MN[m]} ${d.getDate()}, level ${r.level}"><small>${d.getDate()}</small>${r.level}</button>`}
+  h+=`<div class="month"><h3>${MN[m]} ${f.getFullYear()}</h3><div class="grid">${cells}</div></div>`}
+ document.getElementById('months').innerHTML=h;
+}
+function renderDetail(){
+ const el=document.getElementById('detail');
+ if(!selected){const t=new Date();selected=key(inSpan(t)?t:spanStart())}
+ const d=parse(selected);const r=get(d,view);const vname=VIEWS.find(v=>v.id===view).name;
+ const parkCells=PARKS.map(p=>{const x=get(d,p.id);return`<div><button data-lp="${p.id}" aria-label="${p.name} live waits and dining"><b style="background:${col(x.level)}">${x.level}</b>${p.short}</button></div>`}).join('');
+ const src=view==='all'?get(d,'mk'):r;const parts=view==='all'?PARKS.map(p=>get(d,p.id).parts):[src.parts];
+ const avg=i=>parts.reduce((s,ps)=>s+ps[i].v,0)/parts.length;
+ const max=100;const rows=src.parts.map((p,i)=>{const v=avg(i);const w=Math.min(100,Math.abs(v)/max*100);
+  return`<div class="row"><span>${i===1?'Holidays':i===3?'Events':p.k}</span><div class="track"><i style="left:${v<0?0:0}%;width:${w}%;background:${v<0?'#5bb8d4':'#ff9d57'}"></i></div><span>${v>=0?'+':''}${v.toFixed(0)}</span></div>`}).join('');
+ const notes=[src.parts[1],src.parts[3]].filter(p=>p.v!==0).map(p=>esc(p.k)).join('; ');
+ const best=PARKS.map(p=>({p,l:get(d,p.id).level})).sort((a,b)=>a.l-b.l)[0];
+ const ba=mget(d,'all');const bl=blendFor(d,ba.avg);
+ const srcRows=`<div class="rows" style="margin-top:14px"><div class="row"><span>My model</span><div class="track"><i style="width:${ba.avg*10}%;background:${col(Math.round(ba.avg))}"></i></div><span>${ba.avg.toFixed(1)}</span></div><div class="row"><span>Endless TP</span><div class="track">${bl.e?`<i style="width:${bl.e.v*10}%;background:${col(Math.round(bl.e.v))}"></i>`:''}</div><span>${bl.e?bl.e.r+'/5':'none'}</span></div><div class="row"><span>Tourist Blog</span><div class="track">${bl.b?`<i style="width:${bl.b.v*10}%;background:${col(bl.b.v)}"></i>`:''}</div><span>${bl.b?(bl.b.kind==='best'?'best':'worst'):'none'}</span></div><div class="row"><span><strong>Blend</strong></span><div class="track"><i style="width:${bl.v*10}%;background:${col(Math.max(1,Math.round(bl.v)))}"></i></div><span><strong>${bl.v.toFixed(1)}</strong></span></div></div>${bl.b?`<p class="note">Disney Tourist Blog lists this in its ${bl.b.kind} weeks: ${esc(bl.b.n)}.</p>`:''}`;
+ el.innerHTML=`<div class="note">${d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})} · ${vname}</div>
+ <div class="big" style="color:inherit">${r.level}<span style="font-size:20px"> / 10</span></div>
+ <div class="parks">${parkCells}</div>
+ <p class="note" style="margin:6px 0 0">Tap a park for live waits and dining.</p><p style="margin:10px 0 0;font-size:14px">Quietest park this day: <strong>${best.p.name}</strong></p>
+ <div class="rows">${rows}</div>
+ <p class="note">${notes||'No holiday or event effects on this date.'}</p><h3 style="font-size:17px;margin-top:12px">Source check (resort-wide)</h3>${srcRows}<div id="wx"></div>`;
+ renderWx();
+}
+function renderTrip(){
+ const s=document.getElementById('tStart');if(!s.value||!inSpan(parse(s.value)))s.value=key(year?d0(year,0,12):add(new Date(),7));
+ const n=Math.max(1,Math.min(14,+document.getElementById('tDays').value||4));
+ let start=parse(s.value);const used=new Set();let rows='';
+ for(let i=0;i<n;i++){const d=add(start,i);if(!mget(d,'mk')){rows+=`<tr><td>${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td colspan="5">Outside the months shown above; switch the year to see it</td></tr>`;continue}
+  const ls=PARKS.map(p=>({p,l:get(d,p.id).level}));
+  if(used.size===4)used.clear();
+  const pick=ls.filter(x=>!used.has(x.p.id)).sort((a,b)=>a.l-b.l)[0];used.add(pick.p.id);
+  rows+=`<tr><td>${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td>${ls.map(x=>`<td class="${x===pick?'best':''}"><span class="pill" style="background:${col(x.l)}">${x.l}</span></td>`).join('')}<td><strong>${pick.p.short}</strong></td></tr>`}
+ document.getElementById('trip').innerHTML=`<thead><tr><th>Date</th>${PARKS.map(p=>`<th>${p.short}</th>`).join('')}<th>Go to</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function renderWeeks(){
+ const wk=[];let d=spanStart();while(d.getDay()!==1)d=add(d,1);
+ for(;+add(d,6)<=+spanEnd();d=add(d,7)){let s=0,c=0;for(let i=0;i<7;i++){const x=get(add(d,i),'all');if(x){s+=x.avg;c++}}if(c>=4)wk.push({d,v:s/c})}
+ const fmt=w=>`<div class="wk"><span>${w.d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} to ${add(w.d,6).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span><div class="track"><i style="width:${w.v*10}%;background:${col(Math.round(w.v))}"></i></div><strong>${w.v.toFixed(1)}</strong></div>`;
+ const s=[...wk].sort((a,b)=>a.v-b.v);
+ document.getElementById('weeks').innerHTML=s.slice(0,6).map(fmt).join('');
+ document.getElementById('busy').innerHTML=s.slice(-6).reverse().map(fmt).join('');
+}
+function renderEvents(){
+ const pn=id=>id==='all'?'All parks':PARKS.find(p=>p.id===id).name;
+ document.getElementById('events').innerHTML=EVENTS.length?EVENTS.map((e,i)=>`<div class="ev"><span><strong>${esc(e.name)}</strong><br>${esc(e.from)} to ${esc(e.to)} · ${esc(pn(e.park))} · ${e.fx>0?'+':''}${esc(e.fx)}</span><button class="btn ghost" data-del="${i}" aria-label="Remove ${esc(e.name)}">Remove</button></div>`).join(''):'<p class="note">No events added.</p>';
+}
+function renderSources(){
+ document.getElementById('srcs').innerHTML=`<table class="stack"><thead><tr><th>Source</th><th>What it gives</th><th>Converted as</th></tr></thead><tbody>
+ <tr><td><a href="${ETP.url}">Endless Travel Plans</a></td><td>Every 2027 week rated 1 to 5, from ticket prices, school breaks and events</td><td>1 → 1.5, 2 → 3.5, 3 → 5.5, 4 → 7.5, 5 → 9.5</td></tr>
+ <tr><td><a href="${DTB.url}">Disney Tourist Blog</a></td><td>2027 best and worst weeks, from wait-time history plus breaks and events</td><td>Best week → 2, worst week → 9</td></tr></tbody></table>`;
+ const el=document.getElementById('agree');
+ if(year!==ETP.year){el.innerHTML='<h2>How well they agree</h2><p class="note">Published forecasts are loaded for 2027 only. Switch the year to 2027 to see the comparison.</p>';return}
+ const xs=[],ys=[];ETP.weeks.forEach((r,i)=>{let a=0,c=0;for(let k=0;k<7;k++){const x=mget(add(new Date(...ETP.start),i*7+k),'all');if(x){a+=x.avg;c++}}xs.push(a/c);ys.push(r*2-0.5)});
+ const mn=a=>a.reduce((p,q)=>p+q,0)/a.length,mx=mn(xs),my=mn(ys);
+ const r=xs.reduce((t,x,i)=>t+(x-mx)*(ys[i]-my),0)/Math.sqrt(xs.reduce((t,x)=>t+(x-mx)**2,0)*ys.reduce((t,y)=>t+(y-my)**2,0));
+ let hit=0,tot=0;for(const[k,list,want]of[['busy',DTB.busy,1],['quiet',DTB.quiet,-1]])for(const[,a,b]of list){let t=0,c=0;for(let d=parse(a);+d<=+parse(b);d=add(d,1)){const x=mget(d,'all');if(x){t+=x.avg;c++}}const v=t/c;tot++;if(want>0?v>=6:v<=5)hit++}
+ const gaps=xs.map((x,i)=>({i,x,y:ys[i],g:Math.abs(x-ys[i])})).sort((a,b)=>b.g-a.g).slice(0,4);
+ el.innerHTML=`<h2>How well they agree</h2>
+ <div class="parks" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b style="background:${col(Math.round(Math.max(1,r*10)))}">${r.toFixed(2)}</b>Correlation, my model vs Endless Travel Plans, 52 weeks</div><div><b style="background:${col(Math.round(hit/tot*10))}">${hit}/${tot}</b>Disney Tourist Blog best and worst weeks my model calls the same way</div></div>
+ <p class="note">"Same way" means my model averages 6 or higher in a listed worst week, or 5 or lower in a listed best week. These numbers change as you move the model sliders.</p>
+ <h3 style="font-size:18px;margin-top:14px">Biggest gaps with Endless Travel Plans</h3>
+ <div class="weeks">${gaps.map(g=>`<div class="wk"><span>Week of ${add(new Date(...ETP.start),g.i*7).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span><span>Model ${g.x.toFixed(1)}, ETP ${g.y.toFixed(1)}</span><span></span></div>`).join('')}</div>`;
+}
+function all(){compute();renderSources();renderTabs();renderMonths();renderDetail();renderTrip();renderWeeks();renderEvents()}
+function setW(){for(const k in DEF)document.getElementById(k).value=W[k]}
+document.getElementById('ePark').innerHTML='<option value="all">All parks</option>'+PARKS.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;store.set('view',view);renderTabs();renderMonths();renderDetail()});
+document.getElementById('year').addEventListener('change',e=>{year=+e.target.value;store.set('year2',year);selected=null;document.getElementById('tStart').value='';all()});
+document.getElementById('months').addEventListener('click',e=>{const b=e.target.closest('.day');if(!b)return;selected=b.dataset.k;openDay(selected);document.querySelectorAll('.day.sel').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');renderDetail()});
+for(const k in DEF)document.getElementById(k).addEventListener('input',e=>{W[k]=+e.target.value;store.set('w',W);compute();renderSources();renderMonths();renderDetail();renderTrip();renderWeeks()});
+document.getElementById('mode').value=mode;document.getElementById('mode').addEventListener('change',e=>{mode=e.target.value;store.set('mode',mode);all()});
+document.getElementById('reset').addEventListener('click',()=>{W={...DEF};store.set('w',W);setW();all()});
+document.getElementById('tStart').addEventListener('change',renderTrip);
+document.getElementById('tDays').addEventListener('input',renderTrip);
+document.getElementById('evform').addEventListener('submit',e=>{e.preventDefault();const g=id=>document.getElementById(id).value;
+ let f=g('eFrom'),t=g('eTo');if(t<f)[f,t]=[t,f];EVENTS.push({name:g('eName'),from:f,to:t,park:g('ePark'),fx:+g('eFx')});store.set('events',EVENTS);e.target.reset();document.getElementById('eFx').value=5;all()});
+document.getElementById('events').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;EVENTS.splice(+b.dataset.del,1);store.set('events',EVENTS);all()});
+
+// ---- Weather: AccuWeather (live, your connector) + National Weather Service + Open-Meteo (snapshot) ----
+var wx={fireAt:0,fireMsg:'',fired:false,dbSeen:false,snap:null,aw:null,mc:null,awAlerts:[],awAt:null,awErr:'',awBusy:false,mcp:null,deskAt:0};
+const AWS='AccuWeather®',AWKEY='2257551';
+const CAT=['Clear','Partly cloudy','Cloudy','Fog','Rain','Thunderstorms','Snow'];
+const CATI=['<svg class="wi" viewBox="0 0 32 32"><circle cx="16" cy="16" r="6"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M7 25l3-3M22 10l3-3"/></svg>','<svg class="wi" viewBox="0 0 32 32"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M2 12h3M5 5l2 2M19 5l-2 2"/><path d="M11 27h13a5 5 0 0 0 0-10a7 7 0 0 0-13 2a4 4 0 0 0 0 8z"/></svg>','<svg class="wi" viewBox="0 0 32 32"><path d="M9 25h15a6 6 0 0 0 0-12a8 8 0 0 0-15 3a4.5 4.5 0 0 0 0 9z"/></svg>','<svg class="wi" viewBox="0 0 32 32"><path d="M5 12h22M3 17h26M6 22h20M9 27h14"/></svg>','<svg class="wi" viewBox="0 0 32 32"><path d="M9 19h15a5 5 0 0 0 0-10a7 7 0 0 0-14 2a4 4 0 0 0-1 8z"/><path d="M11 23l-2 5M17 23l-2 5M23 23l-2 5"/></svg>','<svg class="wi" viewBox="0 0 32 32"><path d="M9 19h15a5 5 0 0 0 0-10a7 7 0 0 0-14 2a4 4 0 0 0-1 8z"/><path d="M17 20l-4 6h5l-3 5"/></svg>','<svg class="wi" viewBox="0 0 32 32"><path d="M9 19h15a5 5 0 0 0 0-10a7 7 0 0 0-14 2a4 4 0 0 0-1 8z"/><path d="M11 24h0M17 26h0M23 24h0M14 29h0M20 29h0" stroke-width="3"/></svg>'];
+function catText(s){s=String(s||'').toLowerCase();if(/thunder|storm/.test(s))return 5;if(/snow|sleet|flurr|ice/.test(s))return 6;if(/rain|shower|drizzle/.test(s))return 4;if(/fog/.test(s))return 3;if(/partly|mostly sunny|mostly clear|intermittent|haz/.test(s))return 1;if(/cloud|overcast|dreary/.test(s))return 2;if(/sunny|clear|fair/.test(s))return 0;return null}
+function wmo(c){c=+c;if(!isFinite(c))return null;if(c<=1)return 0;if(c===2)return 1;if(c===3)return 2;if(c===45||c===48)return 3;if(c>=95)return 5;if((c>=71&&c<=77)||c===85||c===86)return 6;if(c>=51)return 4;return null}
+const ETF=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function etMin(dt){const p={};for(const x of ETF.formatToParts(dt))p[x.type]=x.value;return`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`}
+function addM(k,m){const d=new Date(String(k).slice(0,16)+':00Z');d.setUTCMinutes(d.getUTCMinutes()+m);return d.toISOString().slice(0,16)}
+const addH=(k,i)=>addM(k.slice(0,13)+':00',i*60).slice(0,13);
+const hLabel=k=>{const h=+k.slice(11,13);return(h%12||12)+(h<12?' AM':' PM')};
+const num=v=>v===null||v===undefined||v===''||!isFinite(+v)?null:+v;
+function wxHours(){
+ const H={};const put=(k,src,t,p,c)=>{t=num(t);p=num(p);if(t===null&&p===null)return;const h=H[k]||(H[k]={t:[],p:[],c:[],s:[],d:[]});h.d.push({s:src,t,p,c});if(t!==null)h.t.push(t);if(p!==null)h.p.push(p);if(c!==null)h.c.push(c);h.s.push(src)};
+ const s=wx.snap;
+ const ser=(o,name)=>{if(o&&Array.isArray(o.h))o.h.forEach((k,i)=>put(String(k).slice(0,13),name,(o.temp||[])[i],(o.pop||[])[i],catText((o.txt||[])[i])))};
+ ser(s&&s.wu,'Weather Underground');ser(s&&s.wb,'WeatherBug');
+ if(Array.isArray(wx.aw))for(const h of wx.aw)put(String(h.date||'').slice(0,13),'AccuWeather',h.temperatureValue,h.precipValue,catText(h.phrase));
+ return H}
+function blendHour(h){
+ const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
+ const cnt={};for(const c of h.c)cnt[c]=(cnt[c]||0)+1;let mode=null,best=0;for(const c in cnt)if(cnt[c]>best||(cnt[c]===best&&+c>mode)){best=cnt[c];mode=+c}
+ return{t:avg(h.t),p:avg(h.p),c:mode,agree:best,n:h.s.length,src:h.s,pmin:Math.min(...h.p),pmax:Math.max(...h.p),tmin:Math.min(...h.t),tmax:Math.max(...h.t)}}
+function rainSoon(){
+ const now=Date.now();
+ if(Array.isArray(wx.mc)&&wx.mc.length&&wx.awAt&&now-wx.awAt<20*60000){
+  const wet=m=>num(m.dbz)>0||!/no precip/i.test(String(m.phrase||''));
+  const first=lim=>wx.mc.find(m=>{const t=Date.parse(m.dateTime);return t>=now-60000&&t<=now+lim*60000&&wet(m)});
+  const f15=first(15),f30=first(30);
+  return{src:'AccuWeather MinuteCast',r15:!!f15,r30:!!f30,when:f30?new Date(Date.parse(f30.dateTime)):null,what:f30?String(f30.phrase||'Rain'):'',at:wx.awAt}}
+ const o=wx.snap&&wx.snap.om;
+ if(o&&Array.isArray(o.m15)&&o.m15t0){
+  const n=etMin(new Date(now)),n15=etMin(new Date(now+15*60000)),n30=etMin(new Date(now+30*60000));
+  let r15=false,r30=false,when=null,cover=false;
+  o.m15.forEach((v,j)=>{const st=addM(String(o.m15t0),15*j),en=addM(String(o.m15t0),15*j+15);if(st<n30&&en>n){cover=true;if(+v>=0.01){r30=true;if(!when)when=st;if(st<n15)r15=true}}});
+  if(cover)return{src:'Open-Meteo 15-minute forecast',r15,r30,when:when?when.slice(11):null,what:'Rain',at:Date.parse(wx.snap.at)}}
+ return null}
+function wxAlertsFor(dk){
+ const out=[];const seen=new Set();const dS=dk+'T00:00',dE=dk+'T23:59';
+ const push=(e,sMs,xMs)=>{const sk=sMs?etMin(new Date(sMs)):'',xk=xMs?etMin(new Date(xMs)):'9999';if((sk&&sk>dE)||xk<dS)return;const k=e+'|'+xk.slice(0,13);if(seen.has(k))return;seen.add(k);out.push({e,x:xMs?new Date(xMs):null})};
+ for(const a of (wx.snap&&wx.snap.alerts)||[])push(String(a.e),Date.parse(a.s)||null,Date.parse(a.x)||null);
+ for(const a of wx.awAlerts||[])if(!out.some(o=>o.e===String(a.name)))push(String(a.name||a.alertName||'Weather alert'),num(a.startDateTimeEpoch),num(a.endDateTimeEpoch));
+ return out}
+function fmtT(d){return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})}
+
+function renderNow(){const el=document.getElementById('nowwx');if(!el)return;
+ const today=etMin(new Date()).slice(0,10),nowK=etMin(new Date()).slice(0,13),H=wxHours();
+ const short={'AccuWeather':'AccuWeather','Weather Underground':'Weather Underground','WeatherBug':'WeatherBug'};
+ const keys=[0,1,2,3].map(i=>addH(nowK,i)).filter(k=>H[k]);
+ let h=wxFetchBanner()+`<h2>Weather at Walt Disney World: next 3 hours</h2>`;
+ h+=wxAlertsFor(today).map(a=>`<div class="wxalert"><strong>${esc(a.e)}</strong>${a.x?` until ${esc(a.x.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}))}`:''} (National Weather Service)</div>`).join('');
+ const r=rainSoon();
+ if(r){const wet=r.r15||r.r30;h+=`<div class="wxsoon${wet?' wet':''}" role="status"><b>${r.r15?'Rain likely in the next 15 minutes':r.r30?'Rain likely in 15 to 30 minutes':'No rain expected in the next 30 minutes'}</b><br><span class="note">From ${esc(r.src)}, checked ${esc(fmtT(new Date(r.at)))}.</span></div>`}
+ if(!keys.length)h+=`<p class="note">${wx.awBusy?'Loading the forecast…':'No forecast loaded yet. It updates about every 30 minutes.'}</p>`;
+ else h+=`<div class="ngrid">${keys.map((k,i)=>{const b=blendHour(H[k]);
+  return`<div class="ncard"><div class="nt">${i===0?'Now ('+hLabel(k)+')':hLabel(k)}</div><div class="nb"><span aria-hidden="true">${b.c===null?'':CATI[b.c]}</span><b>${b.t===null?'–':b.t+'°'}</b></div><div>${b.c===null?'':esc(CAT[b.c])}</div><div class="np">${b.p===null?'–':b.p+'% chance of rain'}</div><ul>${H[k].d.map(d=>`<li>${esc(short[d.s]||d.s)}: ${d.t===null?'–':d.t+'°'}, ${d.p===null?'–':d.p+'%'}${d.c===null?'':', '+esc(CAT[d.c])}</li>`).join('')}</ul></div>`}).join('')}</div>`;
+ const st=[];if(wx.awAt)st.push('AccuWeather '+fmtT(new Date(wx.awAt)));if(wx.snap&&wx.snap.at)st.push('Weather Underground and WeatherBug '+fmtT(new Date(wx.snap.at)));
+ h+=`<p class="note">${st.length?'Updated: '+esc(st.join(' · '))+'. ':''}${wx.awErr?esc(wx.awErr):''}</p>${wx.mcp?`<button class="btn ghost" data-wxfire${wx.fireAt&&Date.now()-wx.fireAt<3*60000?' disabled':''}>Get fresh data</button>`:''}`;
+ el.innerHTML=h}
+function renderWx(){renderNow();if(!selected)return;const a=document.getElementById('wx'),b=document.getElementById('dlg-wx');if(a)a.innerHTML=wxHtml(false);if(b)b.innerHTML=wxHtml(true)}
+function wxHtml(C){
+ const today=etMin(new Date()).slice(0,10);const dk=selected;const isToday=dk===today;
+ let h=wxFetchBanner();h+=C?'':`<h3 style="font-size:17px;margin-top:16px">Weather at Walt Disney World</h3>`;
+ const al=wxAlertsFor(dk);
+ h+=al.map(a=>`<div class="wxalert"><strong>${esc(a.e)}</strong>${a.x?` until ${esc(a.x.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}))}`:''} (National Weather Service)</div>`).join('');
+ if(isToday){const r=rainSoon();
+  if(r){const wet=r.r15||r.r30;
+   const whenTxt=r.when?(typeof r.when==='string'?`around ${(+r.when.slice(0,2)%12||12)}:${r.when.slice(3,5)} ${+r.when.slice(0,2)<12?'AM':'PM'}`:`around ${fmtT(r.when)}`):'';
+   h+=`<div class="wxsoon${wet?' wet':''}" role="status"><b>${r.r15?'Rain likely in the next 15 minutes':r.r30?'Rain likely in 15 to 30 minutes':'No rain expected in the next 30 minutes'}</b>${wet?`<br>${esc(r.what)} starting ${whenTxt}.`:''}<br><span class="note">Next 15 min: ${r.r15?'rain':'dry'} · next 30 min: ${r.r30?'rain':'dry'}. From ${esc(r.src)}, checked ${esc(fmtT(new Date(r.at)))}.</span></div>`}
+  else h+=`<div class="wxsoon" role="status"><b>Short-range rain check unavailable</b><br><span class="note">${wx.awErr?esc(wx.awErr)+' ':''}The 15 and 30 minute rain check uses Open-Meteo's 15-minute forecast, which isn't loaded right now.</span></div>`}
+ const H=wxHours();const nowK=etMin(new Date()).slice(0,13);
+ const keys=Object.keys(H).filter(k=>k.slice(0,10)===dk&&+k.slice(11,13)>=7&&(!isToday||k>=nowK)).sort();
+ if(!keys.length){
+  const anyData=Object.keys(H).length>0;
+  h+=`<p class="note">${dk<today?'No forecast for past dates.':!anyData?'No forecast loaded yet. It fills in from the scheduled snapshot'+(wx.awBusy?' and AccuWeather (loading now)':'')+'.':isToday?'No more forecast hours today.':'Hour-by-hour forecasts here reach 5 days ahead. Check back closer to this date.'}</p>`}
+ else{
+  const rows=keys.map(k=>{const b=blendHour(H[k]);const spread=b.n>1&&(b.pmax-b.pmin>=25);
+   return`<tr><td>${hLabel(k)}</td><td>${b.t===null?'–':b.t+'°'}</td><td>${b.p===null?'–':`<span class="pbar" style="width:${Math.max(2,b.p*0.4)}px"></span>${b.p}%`}${spread?`<br><span class="note">${b.pmin}–${b.pmax}%</span>`:''}</td><td>${b.c===null?'–':CATI[b.c]+' '+CAT[b.c]}<br><span class="note">${b.n===1?'1 source':b.c===null||b.agree===b.n?b.n+' sources agree':b.agree===1?b.n+' sources differ':b.agree+' of '+b.n+' agree'}</span></td></tr>`}).join('');
+  if(C){h+=`<div class="hstrip" role="list" aria-label="Hourly forecast">${keys.map(k=>{const b=blendHour(H[k]);return`<div class="hcard" role="listitem"><span class="note">${hLabel(k)}</span><span class="hico" aria-hidden="true">${b.c===null?'':CATI[b.c]}</span><b>${b.t===null?'–':b.t+'°'}</b><span class="hp">${b.p===null?'–':b.p+'%'}</span><span class="sr">${b.c===null?'':CAT[b.c]}, ${b.p===null?'':b.p+'% chance of rain'}</span></div>`}).join('')}</div><details class="note"><summary>How this forecast is figured</summary>Each hour averages temperature and rain chance across Weather Underground and WeatherBug (5 days each). Conditions are the most common call; a tie goes to the wetter call.</details>`}
+  else h+=`<table class="wxt"><thead><tr><th>Time</th><th>Temp</th><th>Rain</th><th>Conditions</th></tr></thead><tbody>${rows}</tbody></table>
+  <p class="note">Temperature and rain chance are the average of the sources that cover each hour. Conditions are the most common call among them; a tie goes to the wetter call. Where rain chances differ by 25 points or more, the range shows under the average. Weather Underground and WeatherBug cover 5 days.</p>`}
+ const st=[];if(wx.awAt)st.push('AccuWeather '+fmtT(new Date(wx.awAt)));if(wx.snap&&wx.snap.at)st.push('Weather Underground and WeatherBug '+new Date(wx.snap.at).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}));
+ h+=`<p class="note">${st.length?'Updated: '+esc(st.join(' · '))+'. ':''}${wx.awErr?esc(wx.awErr)+' ':''}</p>${wx.mcp?`<button class="btn ghost" data-wxfire${wx.fireAt&&Date.now()-wx.fireAt<3*60000?' disabled':''}>Get fresh data</button> `:''}${wx.mcp?`<button class="btn ghost" data-wxnow${wx.awBusy?' disabled':''}>${wx.awBusy?'Checking AccuWeather…':'Check AccuWeather now'}</button>`:''}`;
+ return h}
+function awMsg(e){const c=e&&e.code;return c==='server_not_connected'?'AccuWeather isn’t connected for you; add it in claude.ai Settings, Connectors.':c==='needs_reauth'?'AccuWeather needs to be reconnected in claude.ai Settings, Connectors.':c==='approval_required'||c==='not_in_manifest'||c==='consent_required'?'AccuWeather needs your OK for this page. Use the button below to allow it.':c==='server_unavailable'||c==='rate_limited'?'AccuWeather didn’t answer just now; showing the other sources.':'AccuWeather isn’t available here; showing the other sources.'}
+async function awLoad(){
+ if(!wx.mcp||wx.awBusy)return;wx.awBusy=true;renderWx();
+ try{const[hr,mc]=await Promise.all([wx.mcp.callTool(AWS,'widgets-hourly-claude',{queryParams:{locationKey:AWKEY,unit:'imperial'}},{cache:false}),wx.mcp.callTool(AWS,'widgets-minutecast-claude',{queryParams:{locationKey:AWKEY,unit:'imperial'}},{cache:false})]);
+  const hp=hr&&hr.payload||{},mp=mc&&mc.payload||{};
+  wx.aw=Array.isArray(hp.hourlyForecast)?hp.hourlyForecast:null;
+  wx.mc=mp.minuteCastForecast&&Array.isArray(mp.minuteCastForecast.minutes)?mp.minuteCastForecast.minutes:null;
+  wx.awAlerts=Array.isArray(hp.alerts)?hp.alerts:Array.isArray(mp.alerts)?mp.alerts:[];
+  wx.awAt=Date.now();wx.awErr=''}
+ catch(e){wx.awErr=awMsg(e);if(e&&['server_not_connected','needs_reauth','blocked_by_policy','approval_required','not_in_manifest'].includes(e.code)){wx.aw=null;wx.mc=null;wx.awAlerts=[]}}
+ wx.awBusy=false;renderWx()}
+
+const TRIG='trig_011VvhpDpMtD2Jizzc39iwKy',CCR='Claude Code Remote';
+function wxFetchBanner(){
+ if(wx.fireAt&&!(wx.snap&&Date.parse(wx.snap.at)>wx.fireAt-60000)){const m=Math.round((Date.now()-wx.fireAt)/60000);
+  return m>6?`<div class="wxsoon"><b>Fresh data hasn't arrived yet</b><br><span class="note">Asked ${m} min ago. Showing the last saved forecast and waits.</span></div>`:`<div class="wxsoon" role="status"><b>Getting fresh forecasts and wait times…</b><br><span class="note">This takes a minute or two. The screen updates by itself.</span></div>`}
+ return wx.fireMsg?`<p class="note">${esc(wx.fireMsg)}</p>`:''}
+function fireMsg(e){const c=e&&e.code;return c==='approval_required'||c==='not_in_manifest'||c==='consent_required'?'Fresh data needs your OK to start the refresh task. Tap “Get fresh data” to allow it.':c==='server_not_connected'||c==='needs_reauth'?'The refresh task isn’t reachable from here; showing the last saved data.':c==='server_unavailable'?'The refresh task didn’t answer; showing the last saved data.':'Couldn’t start a refresh here; showing the last saved data.'}
+async function wxFire(manual){
+ if(!wx.mcp||(wx.fireAt&&Date.now()-wx.fireAt<3*60000))return;
+ if(!manual&&wx.snap&&Date.now()-Date.parse(wx.snap.at)<20*60000)return;
+ wx.fireAt=Date.now();wx.fireMsg='';renderWx();
+ try{await wx.mcp.callTool(CCR,'fire_trigger',{trigger_id:TRIG},{cache:false})}
+ catch(e){wx.fireAt=0;wx.fireMsg=fireMsg(e)}
+ renderWx()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-wxfire]'))wxFire(true)});
+async function initWx(){
+ try{wx.mcp=window.claude&&window.claude.use?await window.claude.use('mcp'):null}catch(e){wx.mcp=null}
+ if(wx.mcp){awLoad();setTimeout(()=>wxFire(false),wx.dbSeen?0:6000)}else renderWx();
+ setInterval(()=>{if(document.visibilityState!=='visible')return;if(wx.mcp&&(!wx.awAt||Date.now()-wx.awAt>5*60000))awLoad();else renderWx()},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wx.mcp&&(!wx.awAt||Date.now()-wx.awAt>5*60000))awLoad()});
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-wxnow]'))awLoad()});
+setW();all();
+// ---- Live waits (desktop app only) ----
+const QT={mk:6,ep:5,hs:7,ak:8};
+const PRIS=[['0','Skip'],['1','Low'],['2','Medium'],['3','Must-do']];
+const live={snap:false,on:store.get('live',false),park:store.get('lpark','mk'),data:{},at:null,err:'',busy:false,desk:null,inst:'unavailable',next:0};
+let PRI=store.get('pri',{});
+const canFetch=()=>!!(live.desk&&live.desk.childProcess);
+async function fetchPark(id){const r=await live.desk.childProcess.exec('curl -s -m 20 https://queue-times.com/parks/'+QT[id]+'/queue_times.json',{timeout:25000});if(r.code!==0)throw new Error('download failed (curl exit '+r.code+')');return JSON.parse(r.stdout)}
+async function refresh(){
+ if(!canFetch()||live.busy)return;live.busy=true;live.err='';renderLive();
+ try{const res=await Promise.all(PARKS.map(p=>fetchPark(p.id).then(j=>[p.id,j])));
+  for(const[k,j]of res)live.data[k]=[...(j.rides||[]).map(r=>({...r,land:''})),...(j.lands||[]).flatMap(l=>(l.rides||[]).map(r=>({...r,land:l.name})))];
+  live.at=new Date()}catch(e){live.err=e.message}
+ live.busy=false;live.next=Date.now()+300000;renderLive();
+}
+function priOf(park,id){const v=PRI[park+':'+id];return v===undefined?1:v}
+function renderLive(){const a=document.getElementById('live');if(a)a.innerHTML=liveHtml(true);const b=document.getElementById('dlg-live');if(b)b.innerHTML=liveHtml(false)}
+function liveHtml(T){
+ const P=PARKS.find(p=>p.id===live.park);
+ const tabs=`<div class="ltabs" role="group" aria-label="Live park">${PARKS.map(p=>`<button data-lp="${p.id}" aria-pressed="${p.id===live.park}">${p.name}</button>`).join('')}</div>`;
+ const dining=`<div class="panel" style="margin-top:20px"><h3>Table-service dining at ${P.name}</h3><p style="margin:8px 0">This tool doesn't check reservation availability. Disney's booking site needs your sign-in and doesn't allow automated checking. Search open times yourself on Disney's site or the My Disney Experience app.</p><p style="margin:0"><a href="https://disneyworld.disney.go.com/dining/">Open Disney World dining reservations</a></p></div>`;
+ if(!canFetch()&&!live.snap){
+  const btn=live.inst==='available'?'<button class="btn" id="inst">Install as app</button>':live.inst==='installed'?'<button class="btn" id="inst">Open the app</button>':'';
+  return (T?tabs:'')+`<div class="panel" style="margin-top:16px"><p style="margin-top:0"><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="https://queue-times.com/parks/${QT[live.park]}/queue_times">See live ${P.name} waits on Queue-Times</a></p><p class="note" style="margin-bottom:0">On your phone, that page or Disney's own app has live waits. Built-in live waits with your ride priorities work only in this page's desktop app, installed from the Claude desktop app.</p>${btn?`<p style="margin-bottom:0">${btn}</p>`:''}</div>`+dining}
+ const rides=(live.data[live.park]||[]).slice().sort((a,b)=>(b.is_open-a.is_open)||(b.wait_time-a.wait_time));
+ const open=rides.filter(r=>r.is_open);
+ const avg=open.length?open.reduce((t,r)=>t+r.wait_time,0)/open.length:null;
+ let ws=0,ww=0;for(const r of open){const w=priOf(live.park,r.id);ws+=w*r.wait_time;ww+=w}
+ const must=open.filter(r=>priOf(live.park,r.id)===3).reduce((t,r)=>t+r.wait_time,0);
+ const today=new Date();const fc=mget(today,'mk')?get(today,live.park).level:null;
+ const mins=Math.max(0,Math.ceil((live.next-Date.now())/60000));
+ const status=live.busy?'Updating…':live.at?`Updated ${live.at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}${live.on?` · next in ${mins} min`:' · live updates off'}`:live.on?'Waiting for first update':'Turn on live updates to load wait times';
+ const maxw=Math.max(60,...open.map(r=>r.wait_time));
+ const ago=live.at?Math.round((Date.now()-live.at)/60000):null;
+ const agoTxt=ago===null?'':ago<1?'just now':ago<60?ago+' min ago':ago<2880?Math.round(ago/60)+' hr ago':Math.round(ago/1440)+' days ago';
+ const ctrl=canFetch()?`<button class="btn${live.on?'':' ghost'}" id="ltog" aria-pressed="${live.on}">Live updates: ${live.on?'on':'off'}</button><button class="btn ghost" id="lnow">Refresh now</button><span class="note">${esc(status)}</span>`
+  :`<span class="note">Snapshot from ${live.at?esc(live.at.toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}))+' ('+agoTxt+')':'–'}. Updates about every 30 minutes, 7 a.m. to 11 p.m. Eastern.</span><a href="https://queue-times.com/parks/${QT[live.park]}/queue_times">Right-now waits on Queue-Times</a>`;
+ return (T?tabs:'')+`<div class="bar">${ctrl}</div>${!canFetch()&&ago!==null&&ago>90?'<p class="note" style="color:#d63a5e">This snapshot is more than 90 minutes old, so waits have likely changed.</p>':''}
+ ${live.err?`<p class="note" style="color:#d63a5e">Couldn't update: ${esc(live.err)}</p>`:''}
+ <div class="stats"><div><b>${avg===null?'–':avg.toFixed(0)+' min'}</b>Average posted wait, open rides</div><div><b>${ww?(ws/ww).toFixed(0)+' min':'–'}</b>Your weighted wait</div><div><b>${must?must+' min':'–'}</b>Total wait for your must-dos</div><div><b>${open.length}/${rides.length||'–'}</b>Rides open</div><div><b>${fc??'–'}</b>Today's forecast level</div></div>
+ <p class="note">Weighted wait averages each open ride's wait by the priority you give it: Skip counts 0, Low 1, Medium 2, Must-do 3. Priorities are saved on this device.</p>
+ ${rides.length?`<table class="stack"><thead><tr><th>Ride</th><th>Area</th><th>Posted wait</th><th>Your priority</th></tr></thead><tbody>${rides.map(r=>`<tr class="ride"><td>${esc(r.name)}</td><td>${esc(r.land)}</td><td>${r.is_open?`<div class="wbar"><div class="track"><i style="width:${Math.min(100,r.wait_time/maxw*100)}%;background:${col(Math.max(1,Math.min(10,Math.ceil(r.wait_time/12))))}"></i></div><span>${+r.wait_time} min</span></div>`:'Closed'}</td><td><select data-rid="${+r.id}" aria-label="Priority for ${esc(r.name)}">${PRIS.map(([v,l])=>`<option value="${v}"${+v===priOf(live.park,r.id)?' selected':''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`:''}`+dining;
+}
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#0f4c81';x.fillRect(0,0,256,256);x.fillStyle='#ffb627';x.beginPath();x.arc(186,70,34,0,7);x.fill();[3,6,9,5].forEach((h,i)=>{x.fillStyle=COLORS[h];x.fillRect(36+i*48,220-h*16,36,h*16)});return c.toDataURL('image/png')}
+
+async function wxDesk(){
+ if(!canFetch()||Date.now()-wx.deskAt<30*60000)return;wx.deskAt=Date.now();
+ const sh=u=>live.desk.childProcess.exec("curl -s -m 20 --fail -H 'User-Agent: wdw-crowd-planner (personal use)' '"+u+"'",{timeout:25000}).then(r=>{if(r.code!==0)throw new Error('curl '+r.code);return JSON.parse(r.stdout)});
+ const w={at:new Date().toISOString()};
+ try{const d=await sh('https://api.open-meteo.com/v1/forecast?latitude=28.3852&longitude=-81.5639&hourly=temperature_2m,precipitation_probability,weather_code&minutely_15=precipitation&forecast_minutely_15=12&forecast_days=16&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=America/New_York');
+  w.om={t0:d.hourly.time[0].slice(0,13),temp:d.hourly.temperature_2m,pop:d.hourly.precipitation_probability,code:d.hourly.weather_code,m15t0:d.minutely_15.time[0],m15:d.minutely_15.precipitation.map(v=>v||0)}}catch(e){}
+ try{const pt=await sh('https://api.weather.gov/points/28.3852,-81.5639');const per=(await sh(pt.properties.forecastHourly)).properties.periods;
+  w.nws={t0:per[0].startTime.slice(0,13),temp:per.map(p=>p.temperature),pop:per.map(p=>(p.probabilityOfPrecipitation||{}).value||0),txt:per.map(p=>p.shortForecast)}}catch(e){}
+ try{const f=(await sh('https://api.weather.gov/alerts/active?point=28.3852,-81.5639')).features;w.alerts=f.map(x=>({e:x.properties.event,s:x.properties.onset||'',x:x.properties.ends||x.properties.expires||''}))}catch(e){}
+ if(w.om||w.nws){wx.snap=w;renderWx()}}
+async function initDb(){
+ let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){}
+ if(!db)return;
+ try{db.doc('live/latest').onSnapshot(snap=>{
+  if(!snap||!snap.exists)return;const d=snap.data();const at=new Date(d.at);
+  if(live.at&&canFetch()&&live.at>at)return;
+  const out={};for(const k of Object.keys(QT))out[k]=((d.parks||{})[k]||[]).map(r=>({id:r.i,name:String(r.n),land:String(r.l||''),is_open:!!r.o,wait_time:+r.w||0}));
+  live.data=out;live.at=at;live.snap=true;renderLive();
+ },()=>{});
+ db.doc('live/weather').onSnapshot(snap=>{if(!snap||!snap.exists)return;const d=snap.data();wx.dbSeen=true;if(wx.snap&&wx.snap.at&&Date.parse(wx.snap.at)>Date.parse(d.at))return;wx.snap=d;renderWx()},()=>{})}catch(e){}
+}
+async function initDesk(){
+ try{live.desk=window.claude&&window.claude.use?await window.claude.use('desktop'):null}catch(e){live.desk=null}
+ try{live.inst=live.desk&&live.desk.install?await live.desk.install.state():'unavailable'}catch(e){}
+ if(canFetch()){live.desk.app.dock.setIcon(drawIcon()).catch(()=>{});
+  try{const st=await live.desk.permissions.state('full-access');if(live.on&&st==='granted')refresh();}catch(e){}}
+ renderLive();
+}
+document.addEventListener('click',e=>{
+ const lp=e.target.closest('[data-lp]');if(lp){live.park=lp.dataset.lp;store.set('lpark',live.park);renderLive();if(!e.target.closest('#live,#dlg'))document.getElementById('live-band').scrollIntoView({behavior:'smooth'});return}
+ if(e.target.closest('#ltog')){live.on=!live.on;store.set('live',live.on);if(live.on)refresh();else renderLive();return}
+ if(e.target.closest('#lnow')){refresh();return}
+ const ib=e.target.closest('#inst');if(ib&&live.desk){const f=live.inst==='installed'&&live.desk.install.open?live.desk.install.open:live.desk.install.request;f().then(st=>{if(st==='installed')live.inst='installed';renderLive()}).catch(()=>{})}
+});
+for(const id of ['live','dlg'])document.getElementById(id).addEventListener('change',e=>{const s=e.target.closest('select[data-rid]');if(!s)return;PRI[live.park+':'+s.dataset.rid]=+s.value;store.set('pri',PRI);renderLive()});
+setInterval(()=>{if(!canFetch()){if(live.snap)renderLive();return}if(!live.on)return;if(document.visibilityState==='visible'&&Date.now()>=live.next&&!live.busy)refresh();else if(!live.busy)renderLive()},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&live.on&&Date.now()>=live.next)refresh()});
+
+// ---- Day screen: pick a park, then weather and waits for it ----
+let DAYPARK=store.get('daypark',{});const dlgS={park:null};
+function openDay(k){dlgS.park=DAYPARK[k]||null;renderDlg();const d=document.getElementById('dlg');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','')}document.getElementById("dlg").scrollTop=0}
+function renderDlg(){
+ const d=parse(selected);const body=document.getElementById('dlg-body');
+ document.getElementById('dlg-date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+ if(!dlgS.park){
+  document.getElementById('dlg-title').textContent='Which park are you visiting?';
+  const lv=PARKS.map(p=>({p,l:get(d,p.id).level}));const q=Math.min(...lv.map(x=>x.l)),qn=lv.filter(x=>x.l===q).length;
+  body.innerHTML=`<div class="pick">${lv.map(({p,l})=>`<button data-pick="${p.id}"${DAYPARK[selected]===p.id?' class="mine"':''}><span>${p.name}</span><b style="background:${col(l)}">${l}</b><span class="note">${l===q&&qn===1?'Quietest this day':'Crowd level '+l+' of 10'}</span></button>`).join('')}</div><p class="note">Pick a park to see the weather and its ride wait times. Your pick is saved for this day.</p>`;return}
+ const P=PARKS.find(p=>p.id===dlgS.park);const l=get(d,P.id).level;
+ const today=etMin(new Date()).slice(0,10);
+ document.getElementById('dlg-title').textContent=P.name;
+ body.innerHTML=`<div class="parkhead"><span>Crowd forecast <b style="background:${col(l)}">${l}</b> of 10</span><button class="btn ghost" data-chg>Change park</button></div>
+ <h3 class="sec">Weather</h3><div id="dlg-wx"></div>
+ <h3 class="sec">Wait times</h3>${selected===today?'':'<p class="note">Waits are live, so these show what’s happening right now, not on this date.</p>'}<div id="dlg-live"></div>`;
+ renderWx();renderLive()}
+document.getElementById('dlg').addEventListener('click',e=>{
+ const dl=document.getElementById('dlg');if(e.target===dl){dl.close();return}
+ const pk=e.target.closest('[data-pick]');if(pk){dlgS.park=pk.dataset.pick;DAYPARK[selected]=dlgS.park;store.set('daypark',DAYPARK);live.park=dlgS.park;store.set('lpark',live.park);renderDlg();document.getElementById("dlg").scrollTop=0;return}
+ if(e.target.closest('[data-chg]')){dlgS.park=null;renderDlg();return}
+});
+document.getElementById('dlg-x').addEventListener('click',()=>document.getElementById('dlg').close());
+document.getElementById('dlg').addEventListener('close',()=>{document.getElementById('dlg-body').innerHTML='';renderLive()});
+renderLive();initDesk();initDb();initWx();
+}
+</script>
+</body></html>
